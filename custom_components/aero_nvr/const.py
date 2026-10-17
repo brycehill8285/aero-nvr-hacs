@@ -38,3 +38,4 @@ SWITCHES = {
     "plates": "Detect plates",
     "semantic": "Event search indexing",
 }
+CURRENT_PLATE_SECONDS = 30

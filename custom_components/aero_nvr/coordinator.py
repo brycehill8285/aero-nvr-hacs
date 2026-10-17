@@ -32,6 +32,7 @@ class AeroCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             config_entry=entry,
         )
         self.client = client
+        self.server_time: float | None = None
         # The camera roster changes only when someone edits it in Aero, so it is
         # fetched at setup and refreshed lazily rather than on every poll.
         self.cameras = {str(camera["id"]): camera for camera in cameras}
@@ -45,6 +46,8 @@ class AeroCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise ConfigEntryAuthFailed(str(err)) from err
         except AeroError as err:
             raise UpdateFailed(str(err)) from err
+        # The NVR's own clock, so "how long ago" never depends on HA's clock agreeing.
+        self.server_time = payload.get("server_time")
         return payload.get("cameras", {})
 
     def camera_state(self, camera_id: str) -> dict[str, Any]:

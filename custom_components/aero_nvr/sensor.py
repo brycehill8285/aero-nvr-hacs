@@ -10,7 +10,7 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import AeroConfigEntry
-from .const import OBJECT_CLASSES
+from .const import CURRENT_PLATE_SECONDS, OBJECT_CLASSES
 from .entity import AeroCameraEntity
 
 
@@ -25,6 +25,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AeroConfigEntry,
         entities.append(AeroLastEventTime(coordinator, camera_id))
         entities.append(AeroLastRecognizedFace(coordinator, camera_id))
         entities.append(AeroLastPlateRead(coordinator, camera_id))
+        entities.append(AeroCurrentPlate(coordinator, camera_id))
         entities.append(AeroDecoder(coordinator, camera_id))
     async_add_entities(entities)
 
@@ -159,6 +160,32 @@ class AeroLastPlateRead(AeroCameraEntity, SensorEntity):
         plate = self._plate
         return {"event_id": plate.get("event_id"), "confidence": plate.get("confidence"),
                 "at": plate.get("at"), "has_image": plate.get("has_image")}
+
+
+class AeroCurrentPlate(AeroLastPlateRead):
+    """The plate on camera right now: "Last plate read" that lets go.
+
+    Shows the latest plate for CURRENT_PLATE_SECONDS after it was read, then
+    "None". Age is measured on the NVR's clock (server_time from the same
+    poll), so HA and Aero disagreeing about the time cannot hold a plate up
+    or drop it early. It re-evaluates on every poll, so the reset needs no
+    timer of its own.
+    """
+
+    _attr_name = "Current license plate"
+    _attr_icon = "mdi:car-clock"
+
+    def __init__(self, coordinator, camera_id):
+        AeroCameraEntity.__init__(self, coordinator, camera_id, "current_license_plate")
+
+    @property
+    def native_value(self) -> str:
+        plate = self._plate
+        read_at = plate.get("at")
+        now = self.coordinator.server_time
+        if not plate.get("plate") or read_at is None or now is None:
+            return "None"
+        return plate["plate"] if now - read_at <= CURRENT_PLATE_SECONDS else "None"
 
 
 class AeroDecoder(AeroCameraEntity, SensorEntity):
