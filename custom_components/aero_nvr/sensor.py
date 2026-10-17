@@ -165,8 +165,8 @@ class AeroLastPlateRead(AeroCameraEntity, SensorEntity):
 class AeroCurrentPlate(AeroLastPlateRead):
     """The plate on camera right now: "Last plate read" that lets go.
 
-    Shows the latest plate for CURRENT_PLATE_SECONDS after it was read, then
-    "None". Age is measured on the NVR's clock (server_time from the same
+    Shows the plate until CURRENT_PLATE_SECONDS pass without Aero reading it
+    again, then "None". Age is measured on the NVR's clock (server_time from the same
     poll), so HA and Aero disagreeing about the time cannot hold a plate up
     or drop it early. It re-evaluates on every poll, so the reset needs no
     timer of its own.
@@ -180,8 +180,12 @@ class AeroCurrentPlate(AeroLastPlateRead):
 
     @property
     def native_value(self) -> str:
-        plate = self._plate
-        read_at = plate.get("at")
+        # "current_plate" is refreshed on every read of the plate, so a car
+        # sitting in view keeps it alive. An Aero that predates it only has the
+        # event row, which dates from the first sighting.
+        live = self.state_data.get("current_plate")
+        plate = live if live is not None else self._plate
+        read_at = plate.get("seen_at", plate.get("at"))
         now = self.coordinator.server_time
         if not plate.get("plate") or read_at is None or now is None:
             return "None"
