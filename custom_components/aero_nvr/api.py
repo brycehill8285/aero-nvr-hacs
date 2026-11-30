@@ -69,6 +69,12 @@ class AeroClient:
                 return await response.read()
         except aiohttp.ClientError as err:
             raise AeroError(f"Could not reach Aero at {url}: {err}") from err
+        except TimeoutError as err:
+            # Not an aiohttp.ClientError, so it used to escape as an unexpected
+            # exception: Home Assistant then marks the entry "failed to set up"
+            # and never retries it. As an AeroError it becomes "not ready" and
+            # setup is retried. (Aero's /cameras took longer than 15 s on .107.)
+            raise AeroError(f"Aero at {url} did not answer in time") from err
 
     async def info(self) -> dict[str, Any]:
         return await self._request("GET", "/info")
@@ -121,6 +127,12 @@ class AeroClient:
                 return await response.read(), response.content_type
         except aiohttp.ClientError as err:
             raise AeroError(f"Could not reach Aero at {url}: {err}") from err
+        except TimeoutError as err:
+            # Not an aiohttp.ClientError, so it used to escape as an unexpected
+            # exception: Home Assistant then marks the entry "failed to set up"
+            # and never retries it. As an AeroError it becomes "not ready" and
+            # setup is retried. (Aero's /cameras took longer than 15 s on .107.)
+            raise AeroError(f"Aero at {url} did not answer in time") from err
 
     async def compat_stream(self, camera_id: int | str, role: str = "main") -> dict[str, Any]:
         """Ask Aero to register the H.264 fallback for a camera it can't decode.
