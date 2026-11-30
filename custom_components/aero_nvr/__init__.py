@@ -48,7 +48,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AeroConfigEntry) -> bool
 
     # The NVR itself, so its diagnostics have somewhere to live and every camera
     # device can point at it as their parent.
-    dr.async_get(hass).async_get_or_create(
+    hub = dr.async_get(hass).async_get_or_create(
         config_entry_id=entry.entry_id,
         identifiers={(DOMAIN, entry.data[CONF_SERVER_ID])},
         manufacturer="Aero NVR",
@@ -59,6 +59,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AeroConfigEntry) -> bool
     )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    _link_camera_devices(hass, entry, hub.id)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
 
     # One view serves every config entry (it takes entry_id in the URL), so it
@@ -70,6 +71,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: AeroConfigEntry) -> bool
         hass.data[DOMAIN]["media_proxy_registered"] = True
 
     return True
+
+
+def _link_camera_devices(hass: HomeAssistant, entry: AeroConfigEntry, hub_id: str) -> None:
+    """Hang every camera device off the NVR device.
+
+    This used to be `via_device` in each entity's DeviceInfo. Home Assistant
+    deprecated that for `via_device_id`, and for camera entities it now refuses
+    the entity outright ("Error adding entity None for domain camera"), so no
+    camera showed up at all. Linking by registry id afterwards works on every
+    version."""
+    registry = dr.async_get(hass)
+    for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
+        if device.id != hub_id and device.via_device_id != hub_id:
+            registry.async_update_device(device.id, via_device_id=hub_id)
 
 
 async def _async_reload(hass: HomeAssistant, entry: AeroConfigEntry) -> None:

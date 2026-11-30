@@ -13,9 +13,10 @@ from .coordinator import AeroCoordinator
 class AeroCameraEntity(CoordinatorEntity[AeroCoordinator]):
     """An entity belonging to one camera.
 
-    Every camera is its own device, hung off the NVR device via `via_device`, so
-    a dashboard can show one camera's entities together and removing a camera in
-    Aero takes its whole device with it.
+    Every camera is its own device, hung off the NVR device (linked in
+    __init__.async_setup_entry, see _link_camera_devices), so a dashboard can show
+    one camera's entities together and removing a camera in Aero takes its whole
+    device with it.
     """
 
     _attr_has_entity_name = True
@@ -34,7 +35,6 @@ class AeroCameraEntity(CoordinatorEntity[AeroCoordinator]):
             name=self.camera.get("name") or f"Camera {camera_id}",
             manufacturer="Aero NVR",
             model="Camera",
-            via_device=(DOMAIN, server_id),
         )
 
     @property
