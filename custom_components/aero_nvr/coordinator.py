@@ -33,6 +33,8 @@ class AeroCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.client = client
         self.server_time: float | None = None
+        # /info's "features", set at setup: what this Aero build can report.
+        self.features: dict[str, Any] = {}
         # The camera roster changes only when someone edits it in Aero, so it is
         # fetched at setup and refreshed lazily rather than on every poll.
         self.cameras = {str(camera["id"]): camera for camera in cameras}

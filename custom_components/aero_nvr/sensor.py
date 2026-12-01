@@ -26,6 +26,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AeroConfigEntry,
         entities.append(AeroLastRecognizedFace(coordinator, camera_id))
         entities.append(AeroLastPlateRead(coordinator, camera_id))
         entities.append(AeroCurrentPlate(coordinator, camera_id))
+        entities.append(AeroCurrentPlateTag(coordinator, camera_id))
         entities.append(AeroDecoder(coordinator, camera_id))
     async_add_entities(entities)
 
@@ -179,17 +180,73 @@ class AeroCurrentPlate(AeroLastPlateRead):
         AeroCameraEntity.__init__(self, coordinator, camera_id, "current_license_plate")
 
     @property
-    def native_value(self) -> str:
+    def _latest(self) -> dict:
         # "current_plate" is refreshed on every read of the plate, so a car
         # sitting in view keeps it alive. An Aero that predates it only has the
         # event row, which dates from the first sighting.
         live = self.state_data.get("current_plate")
-        plate = live if live is not None else self._plate
+        return live if live is not None else self._plate
+
+    @property
+    def _current(self) -> dict | None:
+        """The latest plate if it was read within CURRENT_PLATE_SECONDS, else None."""
+        plate = self._latest
         read_at = plate.get("seen_at", plate.get("at"))
         now = self.coordinator.server_time
         if not plate.get("plate") or read_at is None or now is None:
-            return "None"
-        return plate["plate"] if now - read_at <= CURRENT_PLATE_SECONDS else "None"
+            return None
+        return plate if now - read_at <= CURRENT_PLATE_SECONDS else None
+
+    @property
+    def native_value(self) -> str:
+        plate = self._current
+        return plate["plate"] if plate else "None"
+
+
+class AeroCurrentPlateTag(AeroCurrentPlate):
+    """The tag of the plate on camera right now ("family", "guest", ...).
+
+    Tags are set per known plate in Aero (Settings -> License Plates). Follows
+    "Current license plate" exactly: the tag while that plate keeps being read,
+    then "None" once CURRENT_PLATE_SECONDS pass without a read. "None" also
+    while the plate in view has no tag or is not a registered plate -- the
+    attributes say which. Unavailable against an Aero too old to send tags,
+    rather than claiming "None" when it simply cannot know.
+    """
+
+    _attr_name = "Current plate tag"
+    _attr_icon = "mdi:tag"
+
+    def __init__(self, coordinator, camera_id):
+        AeroCameraEntity.__init__(self, coordinator, camera_id, "current_plate_tag")
+
+    @property
+    def available(self) -> bool:
+        if not super().available:
+            return False
+        # The feature flag is read once at setup; the field itself also counts,
+        # so an Aero updated while HA keeps running starts working without a reload.
+        return bool(self.coordinator.features.get("plate_tags")) or "tag" in self._latest
+
+    @property
+    def native_value(self) -> str:
+        plate = self._current
+        return (plate.get("tag") or "None") if plate else "None"
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        plate = self._current or {}
+        return {
+            "plate": plate.get("plate"),
+            # The registered vehicle's name; null for a plate nobody registered.
+            "vehicle": plate.get("name"),
+            # False when the read was one OCR slip from the registered plate.
+            "exact_match": plate.get("exact_match"),
+            "confidence": plate.get("confidence"),
+            "seen_at": plate.get("seen_at", plate.get("at")),
+            "camera": self.camera.get("name"),
+            "camera_id": self._camera_id,
+        }
 
 
 class AeroDecoder(AeroCameraEntity, SensorEntity):

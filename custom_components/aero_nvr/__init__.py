@@ -43,6 +43,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AeroConfigEntry) -> bool
         raise ConfigEntryNotReady(str(err)) from err
 
     coordinator = AeroCoordinator(hass, entry, client, cameras)
+    coordinator.features = info.get("features") or {}
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
 
