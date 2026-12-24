@@ -25,6 +25,7 @@ Removing the add-on in Aero revokes every token and closes the API.
 | Camera (low resolution) | The sub stream, where one is configured — use this in grids |
 | Motion | Binary sensor |
 | Person / Car / Animal detected | Binary sensors, unavailable when that class is switched off in Aero |
+| Your own sensors | One per question you add in Aero under a camera's settings, Your Sensors ("Is the gate open?"): a binary sensor for yes/no, a sensor with a list of options for the rest. They follow Aero by themselves; no reload needed. What the AI saw is in the `seen` attribute |
 | Person / Car / Animal count | How many are on camera now |
 | Last event / Last event time | What Aero last recorded |
 | Last event image | The saved crop, pinned to its event id |

@@ -7,6 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import AeroConfigEntry
+from .ai_sensors import AeroAiSensor, follow
 from .const import OBJECT_CLASSES
 from .entity import AeroCameraEntity
 
@@ -21,6 +22,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: AeroConfigEntry,
             entities.append(AeroObjectPresence(coordinator, camera_id, label))
         entities.append(AeroCameraHealth(coordinator, camera_id))
     async_add_entities(entities)
+    follow(hass, coordinator, "binary_sensor", "yesno", AeroAiYesNo, async_add_entities)
+
+
+class AeroAiYesNo(AeroAiSensor, BinarySensorEntity):
+    """One of the owner's yes-or-no questions."""
+
+    @property
+    def is_on(self) -> bool | None:
+        # Unknown until a look has settled it, and again when none has for a long time.
+        return {"yes": True, "no": False}.get(self.answer.get("state"))
 
 
 class AeroMotion(AeroCameraEntity, BinarySensorEntity):

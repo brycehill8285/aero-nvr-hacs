@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -38,6 +39,10 @@ class AeroCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # The camera roster changes only when someone edits it in Aero, so it is
         # fetched at setup and refreshed lazily rather than on every poll.
         self.cameras = {str(camera["id"]): camera for camera in cameras}
+        # Aero's own sensors ("Is the gate open?") come and go at any time: /state carries a
+        # stamp of their list, and a new stamp means reading the roster again.
+        self._sensors_rev: str | None = None
+        self._roster_listeners: list[Callable[[], None]] = []
 
     async def _async_update_data(self) -> dict[str, Any]:
         try:
@@ -50,16 +55,32 @@ class AeroCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise UpdateFailed(str(err)) from err
         # The NVR's own clock, so "how long ago" never depends on HA's clock agreeing.
         self.server_time = payload.get("server_time")
+        rev = payload.get("sensors_rev")
+        if rev != self._sensors_rev and await self.async_refresh_cameras():
+            self._sensors_rev = rev
+            # Once this poll's values are in place, so a new entity starts with its state.
+            self.hass.loop.call_soon(self._roster_changed)
         return payload.get("cameras", {})
 
     def camera_state(self, camera_id: str) -> dict[str, Any]:
         return (self.data or {}).get(camera_id, {})
 
-    async def async_refresh_cameras(self) -> None:
-        """Re-read the roster, e.g. after a camera is added in Aero."""
+    @callback
+    def async_add_roster_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        self._roster_listeners.append(listener)
+        return lambda: self._roster_listeners.remove(listener)
+
+    @callback
+    def _roster_changed(self) -> None:
+        for listener in list(self._roster_listeners):
+            listener()
+
+    async def async_refresh_cameras(self) -> bool:
+        """Re-read the roster, e.g. after a camera is added in Aero. False when that failed."""
         try:
             payload = await self.client.cameras()
         except AeroError as err:
             _LOGGER.debug("Could not refresh the camera roster: %s", err)
-            return
+            return False
         self.cameras = {str(c["id"]): c for c in payload.get("cameras", [])}
+        return True

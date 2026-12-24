@@ -10,6 +10,7 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import AeroConfigEntry
+from .ai_sensors import AeroAiSensor, follow
 from .const import CURRENT_PLATE_SECONDS, OBJECT_CLASSES
 from .entity import AeroCameraEntity
 
@@ -29,6 +30,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: AeroConfigEntry,
         entities.append(AeroCurrentPlateTag(coordinator, camera_id))
         entities.append(AeroDecoder(coordinator, camera_id))
     async_add_entities(entities)
+    follow(hass, coordinator, "sensor", "choice", AeroAiChoice, async_add_entities)
+
+
+class AeroAiChoice(AeroAiSensor, SensorEntity):
+    """One of the owner's questions with a list of possible answers."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+
+    @property
+    def options(self) -> list[str]:
+        return self.definition.get("options") or []
+
+    @property
+    def native_value(self) -> str | None:
+        state = self.answer.get("state")
+        return state if state in self.options else None
 
 
 class AeroObjectCount(AeroCameraEntity, SensorEntity):
